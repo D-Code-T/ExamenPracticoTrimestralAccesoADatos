@@ -94,5 +94,27 @@ public class HibernateService {
         }
     }
 
-
+    /**
+     * H9. Lista las citas con importe mayor al indicado, ordenadas de mayor a menor importe.
+     * Como Cita.cliente es EAGER, al hacer toString() de Cita se muestran fecha, motivo,
+     * importe, nombre del cliente y persona de contacto.
+     */
+    public List<Cita> citasCaras(BigDecimal importeMinimo) {
+        Session session = sf.getCurrentSession();
+        Transaction tx = session.beginTransaction();
+        try {
+            List<Cita> citas = session.createQuery(
+                            "FROM Cita ci WHERE ci.importe > :importe ORDER BY ci.importe DESC",
+                            Cita.class)
+                    .setParameter("importe", importeMinimo)
+                    .getResultList();
+            tx.commit();
+            return citas;
+        } catch (RuntimeException ex) {
+            if (tx.isActive()) {
+                tx.rollback();
+            }
+            throw ex;
+        }
+    }
 }
