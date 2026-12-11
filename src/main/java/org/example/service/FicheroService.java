@@ -102,5 +102,62 @@ public class FicheroService {
         return m.group(1).replace("\"", "");
     }
 
+    /**
+     * H2. Genera un fichero de texto con la agenda de la fecha indicada,
+     * ordenada por nombre de cliente (nombre - motivo) y con el total de citas.
+     */
+    public void generarAgenda(LocalDate fecha, List<Cita> citas, Path rutaSalida) {
+        List<Cita> citasDelDia = new ArrayList<>();
+
+        if (citas != null) {
+            for (Cita cita : citas) {
+                if (cita != null && fecha.equals(cita.getFecha())) {
+                    citasDelDia.add(cita);
+                }
+            }
+        }
+
+        citasDelDia.sort(Comparator.comparing(
+                cita -> cita.getCliente() != null && cita.getCliente().getNombre() != null
+                        ? cita.getCliente().getNombre()
+                        : "",
+                String.CASE_INSENSITIVE_ORDER
+        ));
+
+        Path parent = rutaSalida.getParent();
+        try {
+            if (parent != null) {
+                Files.createDirectories(parent);
+            }
+
+            try (BufferedWriter writer = Files.newBufferedWriter(rutaSalida, StandardCharsets.UTF_8)) {
+                writer.write("AGENDA DEL \"" + fecha + "\"");
+                writer.newLine();
+                writer.write("=".repeat(22));
+                writer.newLine();
+
+                if (citasDelDia.isEmpty()) {
+                    writer.write("No hay citas para esta fecha.");
+                    writer.newLine();
+                } else {
+                    for (Cita cita : citasDelDia) {
+                        String nombreCliente = (cita.getCliente() != null && cita.getCliente().getNombre() != null)
+                                ? cita.getCliente().getNombre()
+                                : "Sin cliente";
+                        String motivo = (cita.getMotivo() != null) ? cita.getMotivo() : "";
+                        writer.write(nombreCliente + " - " + motivo);
+                        writer.newLine();
+                    }
+                }
+
+                writer.newLine();
+                writer.write("Total de citas: " + citasDelDia.size());
+                writer.newLine();
+            }
+        } catch (IOException e) {
+            throw new RuntimeException("Error al generar el fichero de agenda en " + rutaSalida, e);
+        }
+    }
+
 
 }
