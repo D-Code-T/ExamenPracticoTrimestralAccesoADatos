@@ -1,5 +1,9 @@
 package org.example.service;
 
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.DeserializationFeature;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import org.example.models.Cita;
 import org.example.models.Cliente;
 
@@ -13,56 +17,32 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 public class FicheroService {
 
     private static final String RESOURCE_CLIENTES = "/clientes.json";
+
+    private static final ObjectMapper MAPPER = new ObjectMapper()
+            .registerModule(new JavaTimeModule())
+            .disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES);
 
     /**
      * H1. Carga clientes.json en memoria y devuelve la lista de Cliente.
      */
     public List<Cliente> leerClientes() {
         String contenido = leerContenidoClientesJson();
-        List<String> bloquesObjetos = extraerObjetosJson(contenido);
-        List<Cliente> clientes = new ArrayList<>();
 
-        for (String bloque : bloquesObjetos) {
-            // Ignora bloques que no correspondan a un cliente (por ejemplo si el JSON tiene objetos anidados)
-            String nombre = extraerTexto(bloque, "nombre");
-            String personaContacto = extraerTexto(bloque, "persona_contacto");
-            if (nombre == null && personaContacto == null && extraerTexto(bloque, "tipo") == null) {
-                continue;
+        try {
+            List<Cliente> clientes = MAPPER.readValue(contenido, new TypeReference<List<Cliente>>() {});
+            for (Cliente cliente : clientes) {
+                for (Cita cita : cliente.getCitas()) {
+                    cita.setCliente(cliente);
+                }
             }
-
-            Cliente cliente = new Cliente();
-
-            String idStr = extraerValor(bloque, "id");
-            if (idStr != null && !idStr.isBlank() && !"null".equalsIgnoreCase(idStr)) {
-                cliente.setId(Integer.parseInt(idStr.trim()));
-            }
-
-            cliente.setNombre(nombre);
-            cliente.setTipo(extraerTexto(bloque, "tipo"));
-
-            String fechaAltaStr = extraerTexto(bloque, "fecha_alta");
-            if (fechaAltaStr != null && !fechaAltaStr.isBlank()) {
-                cliente.setFechaAlta(LocalDate.parse(fechaAltaStr));
-            }
-
-            cliente.setPersonaContacto(personaContacto);
-            cliente.setTelefonoContacto(extraerTexto(bloque, "telefono_contacto"));
-
-            String ultimaCitaStr = extraerTexto(bloque, "ultima_cita");
-            if (ultimaCitaStr != null && !ultimaCitaStr.isBlank()) {
-                cliente.setUltimaCita(LocalDate.parse(ultimaCitaStr));
-            }
-
-            clientes.add(cliente);
+            return clientes;
+        } catch (IOException e) {
+            throw new RuntimeException("Error al parsear " + RESOURCE_CLIENTES + " con Jackson", e);
         }
-
-        return clientes;
     }
 
     /**
@@ -122,52 +102,6 @@ public class FicheroService {
         }
     }
 
-    private List<String> extraerObjetosJson(String texto) {
-        List<String> objetos = new ArrayList<>();
-        int profundidad = 0;
-        int inicio = -1;
-        boolean dentroComillas = false;
-        boolean escape = false;
-
-        for (int i = 0; i < texto.length(); i++) {
-            char c = texto.charAt(i);
-
-            if (escape) {
-                escape = false;
-                continue;
-            }
-
-            if (c == '\\' && dentroComillas) {
-                escape = true;
-                continue;
-            }
-
-            if (c == '"') {
-                dentroComillas = !dentroComillas;
-                continue;
-            }
-
-            if (dentroComillas) {
-                continue;
-            }
-
-            if (c == '{') {
-                if (profundidad == 0) {
-                    inicio = i;
-                }
-                profundidad++;
-            } else if (c == '}') {
-                profundidad--;
-                if (profundidad == 0 && inicio != -1) {
-                    objetos.add(texto.substring(inicio, i + 1));
-                    inicio = -1;
-                }
-            }
-        }
-
-        return objetos;
-    }
-
     private String leerContenidoClientesJson() {
         try (InputStream is = FicheroService.class.getResourceAsStream(RESOURCE_CLIENTES)) {
             if (is != null) {
@@ -187,24 +121,5 @@ public class FicheroService {
         }
 
         throw new RuntimeException("No se ha encontrado clientes.json en src/main/resources/");
-    }
-
-    private String extraerTexto(String bloque, String campo) {
-        Matcher m = Pattern.compile("\"" + campo + "\"\\s*:\\s*(null|\"([^\"]*)\")").matcher(bloque);
-        if (!m.find()) {
-            return null;
-        }
-        if ("null".equalsIgnoreCase(m.group(1))) {
-            return null;
-        }
-        return m.group(2);
-    }
-
-    private String extraerValor(String bloque, String campo) {
-        Matcher m = Pattern.compile("\"" + campo + "\"\\s*:\\s*([^,\\s}]+)").matcher(bloque);
-        if (!m.find()) {
-            return null;
-        }
-        return m.group(1).replace("\"", "");
     }
 }
