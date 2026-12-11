@@ -101,4 +101,74 @@ public class JdbcService {
             throw new RuntimeException("Error de conexión o sentencia JDBC en importarClientes", e);
         }
     }
+    /**
+     * H4. Registra una cita para un cliente existente y actualiza su ultima_cita
+     * dentro de la misma transacción .
+     */
+    public void registrarCita(Integer idCliente, Cita cita) {
+        String sqlExisteCliente = "SELECT ultima_cita FROM cliente WHERE id = ?";
+        String sqlInsertarCita = """
+                INSERT INTO cita (fecha, motivo, importe, cliente_id)
+                VALUES (?, ?, ?, ?)
+                """;
+        String sqlActualizarCliente = "UPDATE cliente SET ultima_cita = ? WHERE id = ?";
+
+        try (Connection conn = DriverManager.getConnection(URL, USER, PASSWORD);
+             PreparedStatement psBuscar = conn.prepareStatement(sqlExisteCliente);
+             PreparedStatement psInsertar = conn.prepareStatement(sqlInsertarCita);
+             PreparedStatement psActualizar = conn.prepareStatement(sqlActualizarCliente)) {
+
+            conn.setAutoCommit(false);
+
+            try {
+                LocalDate ultimaCitaActual = null;
+                boolean clienteExiste = false;
+
+                psBuscar.setInt(1, idCliente);
+                try (ResultSet rs = psBuscar.executeQuery()) {
+                    if (rs.next()) {
+                        clienteExiste = true;
+                        Date d = rs.getDate("ultima_cita");
+                        if (d != null) {
+                            ultimaCitaActual = d.toLocalDate();
+                        }
+                    }
+                }
+
+                if (!clienteExiste) {
+                    conn.rollback();
+                    throw new IllegalArgumentException("No existe el cliente con id " + idCliente);
+                }
+
+                psInsertar.setDate(1, Date.valueOf(cita.getFecha()));
+                if (cita.getMotivo() != null) {
+                    psInsertar.setString(2, cita.getMotivo());
+                } else {
+                    psInsertar.setNull(2, Types.VARCHAR);
+                }
+                psInsertar.setBigDecimal(3, cita.getImporte());
+                psInsertar.setInt(4, idCliente);
+                psInsertar.executeUpdate();
+
+                LocalDate nuevaUltimaCita = cita.getFecha();
+                if (ultimaCitaActual != null && ultimaCitaActual.isAfter(nuevaUltimaCita)) {
+                    nuevaUltimaCita = ultimaCitaActual;
+                }
+
+                psActualizar.setDate(1, Date.valueOf(nuevaUltimaCita));
+                psActualizar.setInt(2, idCliente);
+                psActualizar.executeUpdate();
+
+                conn.commit();
+            } catch (Exception ex) {
+                conn.rollback();
+                throw new RuntimeException("Error al registrar cita para cliente " + idCliente + "; se hizo rollback", ex);
+            }
+        } catch (SQLException e) {
+            throw new RuntimeException("Error de conexión JDBC en registrarCita", e);
+        }
+    }
+
+
+}
 
