@@ -38,5 +38,29 @@ public class HibernateService {
         }
     }
 
+    /**
+     * H7. Busca la ficha completa de un cliente con todas sus citas.
+     * Usa LEFT JOIN FETCH para traer cliente y citas en una sola consulta
+     * (y que siga devolviendo el cliente aunque no tenga citas).
+     */
+    public Cliente buscarFichaCompleta(Integer idCliente) {
+        Session session = sf.getCurrentSession();
+        Transaction tx = session.beginTransaction();
+        try {
+            Cliente cliente = session.createQuery(
+                            "SELECT DISTINCT c FROM Cliente c LEFT JOIN FETCH c.citas WHERE c.id = :id",
+                            Cliente.class)
+                    .setParameter("id", idCliente)
+                    .uniqueResult();
+            tx.commit();
+            return cliente;
+        } catch (RuntimeException ex) {
+            if (tx.isActive()) {
+                tx.rollback();
+            }
+            throw ex;
+        }
+    }
+
 
 }
