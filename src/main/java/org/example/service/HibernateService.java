@@ -62,5 +62,37 @@ public class HibernateService {
         }
     }
 
+    /**
+     * H8. Mueve una cita de su cliente actual a otro cliente de destino,
+     * conservando fecha, motivo e importe. Si alguno no existe, no cambia nada.
+     */
+    public void moverCita(Integer idCita, Integer idClienteDestino) {
+        Session session = sf.getCurrentSession();
+        Transaction tx = session.beginTransaction();
+        try {
+            Cita cita = session.find(Cita.class, idCita);
+            Cliente destino = session.find(Cliente.class, idClienteDestino);
+
+            if (cita == null || destino == null) {
+                if (tx.isActive()) {
+                    tx.rollback();
+                }
+                return;
+            }
+
+            if (cita.getCliente() != null) {
+                cita.getCliente().removeCita(cita);
+            }
+            destino.addCita(cita);
+
+            tx.commit();
+        } catch (RuntimeException ex) {
+            if (tx.isActive()) {
+                tx.rollback();
+            }
+            throw ex;
+        }
+    }
+
 
 }
