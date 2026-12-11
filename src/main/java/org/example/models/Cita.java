@@ -35,12 +35,14 @@ public class Cita {
     @Override
     public String toString() {
         String nombreCliente = (cliente != null) ? cliente.getNombre() : null;
+        String personaContacto = (cliente != null) ? cliente.getPersonaContacto() : null;
         return "Cita{" +
                 "id=" + id +
                 ", fecha=" + fecha +
                 ", motivo='" + motivo + '\'' +
                 ", importe=" + importe +
                 ", cliente=" + nombreCliente +
+                ", personaContacto=" + personaContacto +
                 '}';
     }
 }
