@@ -25,12 +25,17 @@ public class FicheroService {
      */
     public List<Cliente> leerClientes() {
         String contenido = leerContenidoClientesJson();
+        List<String> bloquesObjetos = extraerObjetosJson(contenido);
         List<Cliente> clientes = new ArrayList<>();
 
-        // Separa cada objeto {...} dentro del array JSON
-        Matcher objetoMatcher = Pattern.compile("\\{[^{}]*\\}").matcher(contenido);
-        while (objetoMatcher.find()) {
-            String bloque = objetoMatcher.group();
+        for (String bloque : bloquesObjetos) {
+            // Ignora bloques que no correspondan a un cliente (por ejemplo si el JSON tiene objetos anidados)
+            String nombre = extraerTexto(bloque, "nombre");
+            String personaContacto = extraerTexto(bloque, "persona_contacto");
+            if (nombre == null && personaContacto == null && extraerTexto(bloque, "tipo") == null) {
+                continue;
+            }
+
             Cliente cliente = new Cliente();
 
             String idStr = extraerValor(bloque, "id");
@@ -38,7 +43,7 @@ public class FicheroService {
                 cliente.setId(Integer.parseInt(idStr.trim()));
             }
 
-            cliente.setNombre(extraerTexto(bloque, "nombre"));
+            cliente.setNombre(nombre);
             cliente.setTipo(extraerTexto(bloque, "tipo"));
 
             String fechaAltaStr = extraerTexto(bloque, "fecha_alta");
@@ -46,7 +51,7 @@ public class FicheroService {
                 cliente.setFechaAlta(LocalDate.parse(fechaAltaStr));
             }
 
-            cliente.setPersonaContacto(extraerTexto(bloque, "persona_contacto"));
+            cliente.setPersonaContacto(personaContacto);
             cliente.setTelefonoContacto(extraerTexto(bloque, "telefono_contacto"));
 
             String ultimaCitaStr = extraerTexto(bloque, "ultima_cita");
@@ -58,48 +63,6 @@ public class FicheroService {
         }
 
         return clientes;
-    }
-
-
-
-    private String leerContenidoClientesJson() {
-        try (InputStream is = FicheroService.class.getResourceAsStream(RESOURCE_CLIENTES)) {
-            if (is != null) {
-                return new String(is.readAllBytes(), StandardCharsets.UTF_8);
-            }
-        } catch (IOException e) {
-            throw new RuntimeException("Error al leer " + RESOURCE_CLIENTES + " desde resources", e);
-        }
-
-        Path rutaLocal = Path.of("src/main/resources/clientes.json");
-        if (Files.exists(rutaLocal)) {
-            try {
-                return Files.readString(rutaLocal, StandardCharsets.UTF_8);
-            } catch (IOException e) {
-                throw new RuntimeException("Error al leer " + rutaLocal, e);
-            }
-        }
-
-        throw new RuntimeException("No se ha encontrado clientes.json en src/main/resources/");
-    }
-
-    private String extraerTexto(String bloque, String campo) {
-        Matcher m = Pattern.compile("\"" + campo + "\"\\s*:\\s*(null|\"([^\"]*)\")").matcher(bloque);
-        if (!m.find()) {
-            return null;
-        }
-        if ("null".equalsIgnoreCase(m.group(1))) {
-            return null;
-        }
-        return m.group(2);
-    }
-
-    private String extraerValor(String bloque, String campo) {
-        Matcher m = Pattern.compile("\"" + campo + "\"\\s*:\\s*([^,\\s}]+)").matcher(bloque);
-        if (!m.find()) {
-            return null;
-        }
-        return m.group(1).replace("\"", "");
     }
 
     /**
@@ -159,5 +122,89 @@ public class FicheroService {
         }
     }
 
+    private List<String> extraerObjetosJson(String texto) {
+        List<String> objetos = new ArrayList<>();
+        int profundidad = 0;
+        int inicio = -1;
+        boolean dentroComillas = false;
+        boolean escape = false;
 
+        for (int i = 0; i < texto.length(); i++) {
+            char c = texto.charAt(i);
+
+            if (escape) {
+                escape = false;
+                continue;
+            }
+
+            if (c == '\\' && dentroComillas) {
+                escape = true;
+                continue;
+            }
+
+            if (c == '"') {
+                dentroComillas = !dentroComillas;
+                continue;
+            }
+
+            if (dentroComillas) {
+                continue;
+            }
+
+            if (c == '{') {
+                if (profundidad == 0) {
+                    inicio = i;
+                }
+                profundidad++;
+            } else if (c == '}') {
+                profundidad--;
+                if (profundidad == 0 && inicio != -1) {
+                    objetos.add(texto.substring(inicio, i + 1));
+                    inicio = -1;
+                }
+            }
+        }
+
+        return objetos;
+    }
+
+    private String leerContenidoClientesJson() {
+        try (InputStream is = FicheroService.class.getResourceAsStream(RESOURCE_CLIENTES)) {
+            if (is != null) {
+                return new String(is.readAllBytes(), StandardCharsets.UTF_8);
+            }
+        } catch (IOException e) {
+            throw new RuntimeException("Error al leer " + RESOURCE_CLIENTES + " desde resources", e);
+        }
+
+        Path rutaLocal = Path.of("src/main/resources/clientes.json");
+        if (Files.exists(rutaLocal)) {
+            try {
+                return Files.readString(rutaLocal, StandardCharsets.UTF_8);
+            } catch (IOException e) {
+                throw new RuntimeException("Error al leer " + rutaLocal, e);
+            }
+        }
+
+        throw new RuntimeException("No se ha encontrado clientes.json en src/main/resources/");
+    }
+
+    private String extraerTexto(String bloque, String campo) {
+        Matcher m = Pattern.compile("\"" + campo + "\"\\s*:\\s*(null|\"([^\"]*)\")").matcher(bloque);
+        if (!m.find()) {
+            return null;
+        }
+        if ("null".equalsIgnoreCase(m.group(1))) {
+            return null;
+        }
+        return m.group(2);
+    }
+
+    private String extraerValor(String bloque, String campo) {
+        Matcher m = Pattern.compile("\"" + campo + "\"\\s*:\\s*([^,\\s}]+)").matcher(bloque);
+        if (!m.find()) {
+            return null;
+        }
+        return m.group(1).replace("\"", "");
+    }
 }

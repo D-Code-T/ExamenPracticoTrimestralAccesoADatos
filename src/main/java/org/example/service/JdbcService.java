@@ -16,7 +16,7 @@ import java.util.Optional;
 
 public class JdbcService {
 
-    private static final String URL = "jdbc:mysql://localhost:3306/taller";
+    private static final String URL = "jdbc:mysql://localhost:3306/taller_clientes";
     private static final String USER = "root";
     private static final String PASSWORD = "pwd";
 
